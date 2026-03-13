@@ -8319,6 +8319,21 @@ if (customerModal) {
                     this.showToast('Error: ' + error.message, 'error');
                 }
             }
+fixMobileViewportHeight() {
+    // Simple fix for mobile viewport
+    const vh = window.innerHeight * 0.01;
+    document.documentElement.style.setProperty('--vh', `${vh}px`);
+}
+
+getCurrentUser() {
+    // Return null if Firebase auth isn't available yet
+    try {
+        return firebase.auth().currentUser;
+    } catch (e) {
+        return null;
+    }
+}
+
 
 async showTransactionsPage() {
     try {
@@ -8394,14 +8409,18 @@ async showTransactionsPage() {
                 transactions.push(trans);
             });
 
-            // Sort by date (newest first)
-            transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+            // Sort by date (newest first) with safe date parsing
+            transactions.sort((a, b) => {
+                const dateA = this.safeParseDate(a.date);
+                const dateB = this.safeParseDate(b.date);
+                return dateB - dateA;
+            });
 
             // Group transactions by date
             const groupedTransactions = {};
 
             transactions.forEach(trans => {
-                const transDate = new Date(trans.date);
+                const transDate = this.safeParseDate(trans.date);
                 const dateKey = transDate.toISOString().split('T')[0];
                 
                 if (!groupedTransactions[dateKey]) {
@@ -8454,7 +8473,8 @@ async showTransactionsPage() {
                 });
                 
                 dayData.transactions = uniqueTransactions;
-// SPECIAL HANDLING FOR DECEMBER 27, 2025
+                
+                // SPECIAL HANDLING FOR DECEMBER 27, 2025
                 if (dateKey === '2025-12-27') {
                     console.log('=== COMPLETE MANUAL OVERRIDE FOR DECEMBER 27, 2025 ===');
                     
@@ -8485,59 +8505,59 @@ async showTransactionsPage() {
                     
                 } else {
                     // NORMAL CALCULATION for all other days
-
-                
-                // Calculate totals
-                dayData.transactions.forEach(trans => {
-                    const amount = parseFloat(trans.amount) || 0;
                     
-                    if (trans.type !== 'expense') {
-                        const isPaidDailyRate = (trans.type === 'daily_rate' && trans.paymentStatus === 'pending') ? 
-                            this.checkIfDailyRateWasPaid(dayData.transactions, trans) : false;
+                    // Calculate totals
+                    dayData.transactions.forEach(trans => {
+                        const amount = parseFloat(trans.amount) || 0;
                         
-                        if (isPaidDailyRate) {
-                            dayData.dailyTotal += amount;
+                        if (trans.type !== 'expense') {
+                            const isPaidDailyRate = (trans.type === 'daily_rate' && trans.paymentStatus === 'pending') ? 
+                                this.checkIfDailyRateWasPaid(dayData.transactions, trans) : false;
                             
-                            if (trans.roomNumber && trans.roomNumber !== 'null' && trans.roomNumber !== 'N/A') {
-                                if (!dayData.roomBreakdown[trans.roomNumber]) {
-                                    dayData.roomBreakdown[trans.roomNumber] = 0;
+                            if (isPaidDailyRate) {
+                                dayData.dailyTotal += amount;
+                                
+                                if (trans.roomNumber && trans.roomNumber !== 'null' && trans.roomNumber !== 'N/A') {
+                                    if (!dayData.roomBreakdown[trans.roomNumber]) {
+                                        dayData.roomBreakdown[trans.roomNumber] = 0;
+                                    }
+                                    dayData.roomBreakdown[trans.roomNumber] += amount;
                                 }
-                                dayData.roomBreakdown[trans.roomNumber] += amount;
-                            }
-                            
-                            if (trans.type === 'food') dayData.categoryBreakdown.food += amount;
-                            else if (trans.type === 'drink' || trans.originalType === 'drink') dayData.categoryBreakdown.drink += amount;
-                            else if (trans.type.includes('event')) dayData.categoryBreakdown.event += amount;
-                            
-                        } else if (trans.paymentStatus === 'paid') {
-                            dayData.dailyTotal += amount;
-                            
-                            if (trans.roomNumber && trans.roomNumber !== 'null' && trans.roomNumber !== 'N/A') {
-                                if (!dayData.roomBreakdown[trans.roomNumber]) {
-                                    dayData.roomBreakdown[trans.roomNumber] = 0;
+                                
+                                if (trans.type === 'food') dayData.categoryBreakdown.food += amount;
+                                else if (trans.type === 'drink' || trans.originalType === 'drink') dayData.categoryBreakdown.drink += amount;
+                                else if (trans.type.includes('event')) dayData.categoryBreakdown.event += amount;
+                                
+                            } else if (trans.paymentStatus === 'paid') {
+                                dayData.dailyTotal += amount;
+                                
+                                if (trans.roomNumber && trans.roomNumber !== 'null' && trans.roomNumber !== 'N/A') {
+                                    if (!dayData.roomBreakdown[trans.roomNumber]) {
+                                        dayData.roomBreakdown[trans.roomNumber] = 0;
+                                    }
+                                    dayData.roomBreakdown[trans.roomNumber] += amount;
                                 }
-                                dayData.roomBreakdown[trans.roomNumber] += amount;
-                            }
-                            
-                            if (trans.type === 'food') dayData.categoryBreakdown.food += amount;
-                            else if (trans.type === 'drink' || trans.originalType === 'drink') dayData.categoryBreakdown.drink += amount;
-                            else if (trans.type.includes('event')) dayData.categoryBreakdown.event += amount;
-                            
-                        } else if (trans.paymentStatus === 'pending') {
-                            if (trans.roomNumber && trans.roomNumber !== 'null' && trans.roomNumber !== 'N/A') {
-                                if (!dayData.pendingRoomBreakdown[trans.roomNumber]) {
-                                    dayData.pendingRoomBreakdown[trans.roomNumber] = 0;
+                                
+                                if (trans.type === 'food') dayData.categoryBreakdown.food += amount;
+                                else if (trans.type === 'drink' || trans.originalType === 'drink') dayData.categoryBreakdown.drink += amount;
+                                else if (trans.type.includes('event')) dayData.categoryBreakdown.event += amount;
+                                
+                            } else if (trans.paymentStatus === 'pending') {
+                                if (trans.roomNumber && trans.roomNumber !== 'null' && trans.roomNumber !== 'N/A') {
+                                    if (!dayData.pendingRoomBreakdown[trans.roomNumber]) {
+                                        dayData.pendingRoomBreakdown[trans.roomNumber] = 0;
+                                    }
+                                    dayData.pendingRoomBreakdown[trans.roomNumber] += amount;
                                 }
-                                dayData.pendingRoomBreakdown[trans.roomNumber] += amount;
+                                
+                                if (trans.type === 'food') dayData.pendingCategoryBreakdown.food += amount;
+                                else if (trans.type === 'drink' || trans.originalType === 'drink') dayData.pendingCategoryBreakdown.drink += amount;
+                                else if (trans.type.includes('event')) dayData.pendingCategoryBreakdown.event += amount;
                             }
-                            
-                            if (trans.type === 'food') dayData.pendingCategoryBreakdown.food += amount;
-                            else if (trans.type === 'drink' || trans.originalType === 'drink') dayData.pendingCategoryBreakdown.drink += amount;
-                            else if (trans.type.includes('event')) dayData.pendingCategoryBreakdown.event += amount;
                         }
-                    }
-                });
-// Recalculate Room 2 from actual transactions (but NOT for December 27, 2025)
+                    });
+                    
+                    // Recalculate Room 2 from actual transactions (but NOT for December 27, 2025)
                     let recalculatedRoom2Total = 0;
                     dayData.transactions.forEach(trans => {
                         if (trans.roomNumber && 
@@ -8555,7 +8575,6 @@ async showTransactionsPage() {
                         dayData.dailyTotal += (recalculatedRoom2Total - oldAmount);
                     }
                 }
-
 
                 // Generate HTML for this day
                 const dayDate = dayData.date;
@@ -8658,7 +8677,7 @@ async showTransactionsPage() {
                 
                 // Generate transactions for the day
                 dayData.transactions.forEach(trans => {
-                    const transDate = new Date(trans.date);
+                    const transDate = this.safeParseDate(trans.date);
                     const amount = parseFloat(trans.amount) || 0;
                     
                     // Get actual item name
@@ -8764,7 +8783,7 @@ async showTransactionsPage() {
                     // Check if user can edit this transaction
                     const canEditStatus = this.userRole === 'advanced' || trans.recordedById === this.userId;
                     
-                    // FIXED: Create backdated badge inside the transaction loop
+                    // Create backdated badge inside the transaction loop
                     let backdatedBadge = '';
                     if (trans.isBackdated) {
                         backdatedBadge = `<span class="badge bg-warning ms-1" title="Added later for date: ${transDate.toLocaleDateString()}"><i class="bi bi-clock-history"></i> Backdated</span>`;
@@ -8910,8 +8929,6 @@ async showTransactionsPage() {
                     <button class="btn btn-warning" onclick="app.showBackdateTransactionModal()">
                         <i class="bi bi-clock-history"></i> Backdate Transaction
                     </button>
-                    
-                    
                 </div>
             </div>
             
@@ -8936,7 +8953,6 @@ async showTransactionsPage() {
                         </div>
                     </div>
                 </div>
-                
             </div>
             
             <div id="todaySection">
@@ -8975,6 +8991,82 @@ async showTransactionsPage() {
     }
 }
 
+// Add this helper method to safely parse dates
+safeParseDate(dateValue) {
+    if (!dateValue) return new Date();
+    
+    try {
+        if (dateValue instanceof Date) {
+            return isNaN(dateValue.getTime()) ? new Date() : dateValue;
+        }
+        
+        if (typeof dateValue === 'number') {
+            const date = new Date(dateValue);
+            return isNaN(date.getTime()) ? new Date() : date;
+        }
+        
+        if (typeof dateValue === 'string') {
+            // Try to parse the string
+            const date = new Date(dateValue);
+            if (!isNaN(date.getTime())) {
+                return date;
+            }
+            
+            // Try common formats
+            if (dateValue.includes('T')) {
+                const datePart = dateValue.split('T')[0];
+                const timePart = dateValue.split('T')[1] || '12:00:00';
+                const fallbackDate = new Date(`${datePart}T${timePart}`);
+                if (!isNaN(fallbackDate.getTime())) {
+                    return fallbackDate;
+                }
+            }
+            
+            // Try with timezone
+            const withTimezone = new Date(dateValue.replace(' ', 'T') + 'Z');
+            if (!isNaN(withTimezone.getTime())) {
+                return withTimezone;
+            }
+        }
+        
+        console.warn('Invalid date value:', dateValue, 'using current date');
+        return new Date();
+        
+    } catch (error) {
+        console.error('Error parsing date:', dateValue, error);
+        return new Date();
+    }
+}
+// Simple filter reset
+resetTransactionFilters() {
+    document.getElementById('searchTransactions').value = '';
+    document.getElementById('filterType').value = 'all';
+    this.filterTransactions();
+}
+
+// Simple filter function
+filterTransactions() {
+    const searchTerm = document.getElementById('searchTransactions')?.value.toLowerCase() || '';
+    const typeFilter = document.getElementById('filterType')?.value || 'all';
+    
+    document.querySelectorAll('tr').forEach(row => {
+        if (!row.hasAttribute('data-transaction-id')) return;
+        
+        const text = row.textContent.toLowerCase();
+        const type = row.cells[0]?.textContent.toLowerCase() || '';
+        
+        let show = true;
+        if (searchTerm && !text.includes(searchTerm)) show = false;
+        if (typeFilter !== 'all' && !type.includes(typeFilter)) show = false;
+        
+        row.style.display = show ? '' : 'none';
+    });
+}
+
+// Simple view details
+async viewTransactionDetails(id) {
+    alert('View transaction: ' + id);
+}
 // Also, add this method to handle the backdate transaction modal
 async showBackdateTransactionModal() {
     const modalHtml = `
@@ -13265,6 +13357,8 @@ async showReportsPage() {
     }
 
     try {
+        this.showLoading('Loading reports...');
+        
         const today = new Date();
         const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
         const firstDayOfYear = new Date(today.getFullYear(), 0, 1);
@@ -13302,7 +13396,7 @@ async showReportsPage() {
         if (transactionsSnapshot.exists()) {
             transactionsSnapshot.forEach((childSnapshot) => {
                 const trans = childSnapshot.val();
-                const transDate = new Date(trans.date);
+                const transDate = this.safeParseDate(trans.date);
                 const amount = parseFloat(trans.amount) || 0;
                 
                 // Categorize by type
@@ -13311,39 +13405,35 @@ async showReportsPage() {
                         totalRevenue += amount;
                         
                         // Categorize revenue
-                        switch(trans.type) {
-                            case 'room':
-                            case 'room_booking':
-                            case 'room_advance':
-                            case 'daily_rate':
-                            case 'room_payment':
-                            case 'final_payment':
-                                roomRevenue += amount;
-                                // Track room performance
-                                if (trans.roomNumber) {
-                                    topRooms[trans.roomNumber] = (topRooms[trans.roomNumber] || 0) + amount;
-                                }
-                                break;
-                            case 'food':
-                                foodRevenue += amount;
-                                // Track popular food items
-                                const foodDesc = trans.description || '';
-                                if (foodDesc.includes(' x')) {
-                                    const item = foodDesc.split(' x')[0];
-                                    foodItems[item] = (foodItems[item] || 0) + amount;
-                                }
-                                break;
-                            case 'drink':
-                                drinkRevenue += amount;
-                                // Track popular drink items
-                                const drinkDesc = trans.description || '';
-                                if (drinkDesc.includes(' x')) {
-                                    const item = drinkDesc.split(' x')[0];
-                                    drinkItems[item] = (drinkItems[item] || 0) + amount;
-                                }
-                                break;
-                            default:
-                                otherRevenue += amount;
+                        const type = (trans.type || '').toLowerCase();
+                        if (type.includes('room') || type.includes('daily_rate') || type.includes('payment')) {
+                            roomRevenue += amount;
+                            // Track room performance
+                            if (trans.roomNumber) {
+                                topRooms[trans.roomNumber] = (topRooms[trans.roomNumber] || 0) + amount;
+                            }
+                        } else if (type === 'food') {
+                            foodRevenue += amount;
+                            // Track popular food items
+                            const foodDesc = trans.description || '';
+                            if (foodDesc.includes(' x')) {
+                                const item = foodDesc.split(' x')[0];
+                                foodItems[item] = (foodItems[item] || 0) + amount;
+                            } else if (foodDesc) {
+                                foodItems[foodDesc] = (foodItems[foodDesc] || 0) + amount;
+                            }
+                        } else if (type === 'drink') {
+                            drinkRevenue += amount;
+                            // Track popular drink items
+                            const drinkDesc = trans.description || '';
+                            if (drinkDesc.includes(' x')) {
+                                const item = drinkDesc.split(' x')[0];
+                                drinkItems[item] = (drinkItems[item] || 0) + amount;
+                            } else if (drinkDesc) {
+                                drinkItems[drinkDesc] = (drinkItems[drinkDesc] || 0) + amount;
+                            }
+                        } else {
+                            otherRevenue += amount;
                         }
                         
                         // Time-based calculations
@@ -13359,7 +13449,7 @@ async showReportsPage() {
         if (expensesSnapshot.exists()) {
             expensesSnapshot.forEach((childSnapshot) => {
                 const expense = childSnapshot.val();
-                const expenseDate = new Date(expense.date);
+                const expenseDate = this.safeParseDate(expense.date);
                 const amount = parseFloat(expense.amount) || 0;
                 
                 totalExpenses += amount;
@@ -13391,16 +13481,15 @@ async showReportsPage() {
                 const room = childSnapshot.val();
                 totalRooms++;
                 
-                switch(room.status) {
-                    case 'occupied': occupiedRooms++; break;
-                    case 'available': availableRooms++; break;
-                    case 'booked': bookedRooms++; break;
-                    case 'maintenance': maintenanceRooms++; break;
-                }
+                const status = (room.status || '').toLowerCase();
+                if (status.includes('occupied')) occupiedRooms++;
+                else if (status.includes('available')) availableRooms++;
+                else if (status.includes('booked')) bookedRooms++;
+                else if (status.includes('maintenance')) maintenanceRooms++;
             });
         }
         
-        const occupancyRate = ((occupiedRooms / totalRooms) * 100).toFixed(1);
+        const occupancyRate = totalRooms > 0 ? ((occupiedRooms / totalRooms) * 100).toFixed(1) : 0;
         
         // Customer statistics
         let totalCustomers = 0;
@@ -13425,7 +13514,7 @@ async showReportsPage() {
                 
                 // New customers this month
                 if (customer.createdAt) {
-                    const createdDate = new Date(customer.createdAt);
+                    const createdDate = this.safeParseDate(customer.createdAt);
                     if (createdDate >= firstDayOfMonth) {
                         newCustomersThisMonth++;
                     }
@@ -13454,28 +13543,24 @@ async showReportsPage() {
         
         const monthlyTrend = this.generateMonthlyTrendData(transactionsSnapshot);
         
+        this.hideLoading();
+        
         document.getElementById('content').innerHTML = `
-            <div class="d-flex justify-content-between align-items-center mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap">
                 <h3><i class="bi bi-graph-up-arrow"></i> Financial Analytics & Reports</h3>
-                <div class="btn-group">
+                <div class="btn-group flex-wrap">
                     <button class="btn btn-primary" onclick="app.generateDailyReport()">
                         <i class="bi bi-file-earmark-text"></i> Daily Report
                     </button>
-                    <button class="btn btn-info" onclick="app.generateWeeklyReport()">
-                        <i class="bi bi-calendar-week"></i> Weekly Report
-                    </button>
-                    <button class="btn btn-success" onclick="app.generateMonthlyReport()">
+                    <button class="btn btn-info" onclick="app.generateMonthlyReport()">
                         <i class="bi bi-calendar-month"></i> Monthly Report
                     </button>
-                    <button class="btn btn-warning" onclick="app.generateFinancialStatement()">
+                    <button class="btn btn-success" onclick="app.generateFinancialStatement()">
                         <i class="bi bi-cash-stack"></i> Financial Statement
                     </button>
-                    <button class="btn btn-secondary" onclick="app.showCustomReportModal()">
-                        <i class="bi bi-calendar-range"></i> Custom Report
-                    </button>
-                    <button class="btn btn-info" onclick="app.showRoomOccupancyReportModal()">
-                        <i class="bi bi-door-closed"></i> Room Occupancy
-                    </button>
+                    <button class="btn btn-warning" onclick="app.showRoomOccupancyReportModal()">
+    <i class="bi bi-door-closed"></i> Room Occupancy
+</button>
 
                     <button class="btn btn-dark" onclick="app.exportToExcel()">
                         <i class="bi bi-file-excel"></i> Export Excel
@@ -13503,37 +13588,21 @@ async showReportsPage() {
                         </div>
                     </div>
                 </div>
- <!-- Revenue Report Card -->
-            <div class="col-md-4 mb-4">
-                <div class="card h-100">
-                    <div class="card-header bg-primary text-white">
-                        <h5 class="mb-0"><i class="bi bi-bar-chart"></i> Room Revenue Report</h5>
-                    </div>
-                    <div class="card-body">
-                        <p>Detailed analysis of room usage, expected revenue vs actual revenue, and free guest stays.</p>
-                        <p class="mb-3"><strong>Shows:</strong></p>
-                        <ul>
-                            <li>Monthly room usage statistics</li>
-                            <li>Expected vs actual revenue</li>
-                            <li>Free guest analysis</li>
-                            <li>Revenue gaps and trends</li>
-                        </ul>
-                    </div>
-                    <div class="card-footer">
-                        <button class="btn btn-primary w-100" onclick="app.navigateTo('revenue')">
-                            View Revenue Report
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-               
                 <div class="col-md-3">
                     <div class="card bg-info text-white">
                         <div class="card-body">
                             <h6 class="card-title">Active Customers</h6>
                             <h2 class="card-text">${activeCustomers}</h2>
                             <small>With balances to collect</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card bg-warning text-white">
+                        <div class="card-body">
+                            <h6 class="card-title">Occupancy Rate</h6>
+                            <h2 class="card-text">${occupancyRate}%</h2>
+                            <small>${occupiedRooms}/${totalRooms} rooms</small>
                         </div>
                     </div>
                 </div>
@@ -13549,20 +13618,25 @@ async showReportsPage() {
                         </div>
                         <div class="card-body">
                             <div class="row">
-                                ${revenueByCategory.labels.map((label, index) => `
-                                    <div class="col-md-6 mb-2">
-                                        <div class="d-flex justify-content-between">
-                                            <span>${label}:</span>
-                                            <strong>${revenueByCategory.data[index].toLocaleString()} UGX</strong>
-                                        </div>
-                                        <div class="progress" style="height: 8px;">
-                                            <div class="progress-bar" role="progressbar" 
-                                                 style="width: ${totalRevenue > 0 ? (revenueByCategory.data[index] / totalRevenue * 100) : 0}%;
-                                                        background-color: ${['#4361ee', '#4cc9f0', '#3a0ca3', '#f8961e'][index]};">
+                                ${revenueByCategory.labels.map((label, index) => {
+                                    const amount = revenueByCategory.data[index];
+                                    const percentage = totalRevenue > 0 ? (amount / totalRevenue * 100).toFixed(1) : 0;
+                                    const colors = ['#4361ee', '#4cc9f0', '#3a0ca3', '#f8961e'];
+                                    return `
+                                        <div class="col-md-6 mb-2">
+                                            <div class="d-flex justify-content-between">
+                                                <span>${label}:</span>
+                                                <strong>${amount.toLocaleString()} UGX</strong>
                                             </div>
+                                            <div class="progress" style="height: 8px;">
+                                                <div class="progress-bar" role="progressbar" 
+                                                     style="width: ${percentage}%; background-color: ${colors[index]};">
+                                                </div>
+                                            </div>
+                                            <small>${percentage}%</small>
                                         </div>
-                                    </div>
-                                `).join('')}
+                                    `;
+                                }).join('')}
                             </div>
                         </div>
                     </div>
@@ -13620,7 +13694,7 @@ async showReportsPage() {
                                         <td class="${totalProfit >= 0 ? 'text-success' : 'text-danger'}">
                                             <strong>${totalProfit.toLocaleString()}</strong>
                                         </td>
-                                        <td><strong>${totalRevenue > 0 ? (totalProfit / totalRevenue * 100).toFixed(1) : 0}%</strong></td>
+                                        <td><strong>${profitMargin}%</strong></td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -13698,7 +13772,7 @@ async showReportsPage() {
                 </div>
             </div>
             
-            <!-- Customer Analytics Only (Event Analytics Removed) -->
+            <!-- Customer Analytics -->
             <div class="row">
                 <div class="col-md-12">
                     <div class="card">
@@ -13733,8 +13807,8 @@ async showReportsPage() {
                                     <p><i class="bi bi-person-check text-primary"></i> <strong>Active Customers:</strong> ${activeCustomers}</p>
                                 </div>
                                 <div class="col-md-6">
-                                    <p><i class="bi bi-currency-exchange text-warning"></i> <strong>Avg. Balance:</strong> ${(totalCustomerBalance / Math.max(1, activeCustomers)).toLocaleString()} UGX</p>
-                                    <p><i class="bi bi-cash-coin text-info"></i> <strong>Avg. Spend:</strong> ${(totalCustomerSpent / Math.max(1, totalCustomers)).toLocaleString()} UGX</p>
+                                    <p><i class="bi bi-currency-exchange text-warning"></i> <strong>Avg. Balance:</strong> ${activeCustomers > 0 ? (totalCustomerBalance / activeCustomers).toLocaleString() : 0} UGX</p>
+                                    <p><i class="bi bi-cash-coin text-info"></i> <strong>Avg. Spend:</strong> ${totalCustomers > 0 ? (totalCustomerSpent / totalCustomers).toLocaleString() : 0} UGX</p>
                                 </div>
                             </div>
                         </div>
@@ -13782,13 +13856,281 @@ async showReportsPage() {
         `;
         
     } catch (error) {
+        this.hideLoading();
         console.error('Error loading reports:', error);
         document.getElementById('content').innerHTML = `
             <div class="alert alert-danger">
                 <h4>Error Loading Reports</h4>
                 <p>${error.message}</p>
+                <button class="btn btn-primary mt-2" onclick="app.showReportsPage()">
+                    <i class="bi bi-arrow-clockwise"></i> Try Again
+                </button>
             </div>
         `;
+    }
+}
+
+async generateRoomOccupancyReport(startDateParam, endDateParam) {
+    this.showLoading('Generating room occupancy report...');
+    
+    try {
+        // Handle dates - use parameters if provided, otherwise use defaults
+        let startDate, endDate;
+        
+        if (startDateParam && endDateParam) {
+            // Use provided dates from modal
+            startDate = new Date(startDateParam);
+            endDate = new Date(endDateParam);
+        } else {
+            // Default: last 30 days
+            endDate = new Date();
+            startDate = new Date();
+            startDate.setDate(startDate.getDate() - 30);
+        }
+        
+        // Ensure dates are valid
+        if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+            throw new Error('Invalid date range selected');
+        }
+        
+        // Set to start/end of day
+        startDate.setHours(0, 0, 0, 0);
+        endDate.setHours(23, 59, 59, 999);
+        
+        const [roomsSnapshot, transactionsSnapshot] = await Promise.all([
+            db.ref('rooms').once('value'),
+            db.ref('transactions').once('value')
+        ]);
+        
+        // Get all rooms
+        const rooms = [];
+        if (roomsSnapshot.exists()) {
+            roomsSnapshot.forEach((childSnapshot) => {
+                const room = childSnapshot.val();
+                room.id = childSnapshot.key;
+                rooms.push(room);
+            });
+        }
+        
+        // Calculate days in period
+        const daysInPeriod = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
+        
+        // Calculate room occupancy for the period
+        const roomOccupancy = rooms.map(room => {
+            let expectedRevenue = 0;
+            let actualRevenue = 0;
+            let freeStays = 0;
+            let occupiedDays = 0;
+            let pendingRevenue = 0;
+            let paidRevenue = 0;
+            
+            // Check transactions for this room
+            if (transactionsSnapshot.exists()) {
+                transactionsSnapshot.forEach((childSnapshot) => {
+                    const trans = childSnapshot.val();
+                    const transDate = this.safeParseDate(trans.date);
+                    
+                    if (trans.roomNumber == room.roomNumber && 
+                        transDate >= startDate && 
+                        transDate <= endDate) {
+                        
+                        const amount = parseFloat(trans.amount) || 0;
+                        
+                        // Count as occupied day if it's a room-related transaction
+                        if (trans.type === 'room' || trans.type === 'daily_rate' || 
+                            trans.type === 'room_payment' || trans.type === 'payment') {
+                            occupiedDays++;
+                            
+                            // Expected revenue based on daily rate
+                            if (trans.type === 'room' || trans.type === 'daily_rate') {
+                                expectedRevenue += 30000; // Standard daily rate
+                                
+                                // Check if it's a free stay
+                                if (trans.paymentStatus === 'pending' && 
+                                    trans.description && 
+                                    trans.description.toLowerCase().includes('free')) {
+                                    freeStays++;
+                                }
+                            }
+                        }
+                        
+                        // Track actual revenue
+                        if (trans.paymentStatus === 'paid') {
+                            paidRevenue += amount;
+                            actualRevenue += amount;
+                        } else if (trans.paymentStatus === 'pending') {
+                            pendingRevenue += amount;
+                        }
+                    }
+                });
+            }
+            
+            const occupancyRate = daysInPeriod > 0 ? (occupiedDays / daysInPeriod * 100).toFixed(1) : 0;
+            const revenueGap = expectedRevenue - paidRevenue;
+            
+            return {
+                roomNumber: room.roomNumber || room.id,
+                type: room.type || 'Standard',
+                occupiedDays,
+                daysInPeriod,
+                occupancyRate,
+                expectedRevenue,
+                paidRevenue,
+                pendingRevenue,
+                actualRevenue: paidRevenue,
+                revenueGap,
+                freeStays,
+                status: room.status || 'available'
+            };
+        });
+        
+        // Calculate totals
+        const totalExpectedRevenue = roomOccupancy.reduce((sum, r) => sum + r.expectedRevenue, 0);
+        const totalPaidRevenue = roomOccupancy.reduce((sum, r) => sum + r.paidRevenue, 0);
+        const totalPendingRevenue = roomOccupancy.reduce((sum, r) => sum + r.pendingRevenue, 0);
+        const totalRevenueGap = totalExpectedRevenue - totalPaidRevenue;
+        const totalFreeStays = roomOccupancy.reduce((sum, r) => sum + r.freeStays, 0);
+        const totalOccupiedDays = roomOccupancy.reduce((sum, r) => sum + r.occupiedDays, 0);
+        
+        // Format dates safely
+        const startDateStr = startDate ? startDate.toLocaleDateString() : 'N/A';
+        const endDateStr = endDate ? endDate.toLocaleDateString() : 'N/A';
+        
+        const reportHtml = `
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Room Occupancy Report - ${startDateStr} to ${endDateStr}</title>
+                <style>
+                    body { font-family: Arial, sans-serif; padding: 20px; }
+                    .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #333; padding-bottom: 20px; }
+                    .summary { margin-bottom: 30px; }
+                    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+                    th, td { border: 1px solid #ddd; padding: 8px; text-align: right; }
+                    th { background-color: #f2f2f2; text-align: center; }
+                    th:first-child, td:first-child { text-align: left; }
+                    .total-row { font-weight: bold; background-color: #e9ecef; }
+                    .footer { margin-top: 30px; text-align: center; font-size: 12px; color: #666; }
+                    .positive { color: #28a745; }
+                    .negative { color: #dc3545; }
+                    .gap { color: #fd7e14; }
+                    .pending { color: #ffc107; }
+                </style>
+            </head>
+            <body>
+                <div class="header">
+                    <h1>FriendsInn & Gardens</h1>
+                    <h2>Room Occupancy & Revenue Report</h2>
+                    <h3>Period: ${startDateStr} to ${endDateStr}</h3>
+                    <p>Days in Period: ${daysInPeriod} days</p>
+                    <p>Generated: ${new Date().toLocaleString()}</p>
+                </div>
+                
+                <div class="summary">
+                    <h3>Summary Statistics</h3>
+                    <table>
+                        <tr>
+                            <td><strong>Total Expected Revenue:</strong></td>
+                            <td>${totalExpectedRevenue.toLocaleString()} UGX</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Total Paid Revenue:</strong></td>
+                            <td class="positive">${totalPaidRevenue.toLocaleString()} UGX</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Total Pending Revenue:</strong></td>
+                            <td class="pending">${totalPendingRevenue.toLocaleString()} UGX</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Total Revenue Gap:</strong></td>
+                            <td class="gap">${totalRevenueGap.toLocaleString()} UGX</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Free Stays (Complimentary):</strong></td>
+                            <td>${totalFreeStays} nights</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Total Occupied Days:</strong></td>
+                            <td>${totalOccupiedDays} nights</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Overall Occupancy Rate:</strong></td>
+                            <td>${rooms.length > 0 && daysInPeriod > 0 ? (totalOccupiedDays / (rooms.length * daysInPeriod) * 100).toFixed(1) : 0}%</td>
+                        </tr>
+                    </table>
+                </div>
+                
+                <h3>Room-by-Room Analysis</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Room</th>
+                            <th>Type</th>
+                            <th>Status</th>
+                            <th>Occupied Days</th>
+                            <th>Occupancy Rate</th>
+                            <th>Expected Revenue</th>
+                            <th>Paid Revenue</th>
+                            <th>Pending Revenue</th>
+                            <th>Revenue Gap</th>
+                            <th>Free Stays</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${roomOccupancy.map(room => `
+                            <tr>
+                                <td>Room ${room.roomNumber}</td>
+                                <td>${room.type}</td>
+                                <td>${room.status}</td>
+                                <td>${room.occupiedDays}/${room.daysInPeriod}</td>
+                                <td>${room.occupancyRate}%</td>
+                                <td>${room.expectedRevenue.toLocaleString()} UGX</td>
+                                <td class="positive">${room.paidRevenue.toLocaleString()} UGX</td>
+                                <td class="pending">${room.pendingRevenue.toLocaleString()} UGX</td>
+                                <td class="${room.revenueGap > 0 ? 'gap' : 'positive'}">
+                                    ${room.revenueGap.toLocaleString()} UGX
+                                </td>
+                                <td>${room.freeStays}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                    <tfoot class="total-row">
+                        <tr>
+                            <td colspan="5"><strong>Totals</strong></td>
+                            <td><strong>${totalExpectedRevenue.toLocaleString()} UGX</strong></td>
+                            <td><strong class="positive">${totalPaidRevenue.toLocaleString()} UGX</strong></td>
+                            <td><strong class="pending">${totalPendingRevenue.toLocaleString()} UGX</strong></td>
+                            <td class="gap"><strong>${totalRevenueGap.toLocaleString()} UGX</strong></td>
+                            <td><strong>${totalFreeStays}</strong></td>
+                        </tr>
+                    </tfoot>
+                </table>
+                
+                <div class="footer">
+                    <p>Generated by FriendsInn Management System</p>
+                    <p>Report ID: ROOM-OCC-${Date.now()}</p>
+                    <p>Confidential Business Document - For Management Use Only</p>
+                </div>
+            </body>
+            </html>
+        `;
+        
+        this.generatePrintPreview(reportHtml, `Room-Occupancy-${startDate.toISOString().split('T')[0]}-to-${endDate.toISOString().split('T')[0]}`);
+        
+        // Hide modal if it's open
+        try {
+            const modal = bootstrap.Modal.getInstance(document.getElementById('roomOccupancyModal'));
+            if (modal) modal.hide();
+        } catch (e) {
+            // Modal might not be open
+        }
+        
+        this.hideLoading();
+        
+    } catch (error) {
+        this.hideLoading();
+        console.error('Room occupancy error:', error);
+        this.showToast('Error generating room occupancy report: ' + error.message, 'error');
     }
 }
 
